@@ -320,7 +320,6 @@
 
     <script>
         // --- DATA STORE ---
-        // This is a mock database. In a real application, this would be on a server.
         let db = {
             teachers: {
                 '12A': [
@@ -332,34 +331,43 @@
                     { id: 'T04', name: 'Ananya Singh', subject: 'English', pin: '2222', whatsapp: '919876543213', isFeeManager: false }
                 ],
             },
-            students: {
-                '12A': [],
-                '12B': [],
-            },
+            students: { '12A': [], '12B': [] },
             announcements: [],
             materials: { '12A': [], '12B': [] },
             timetables: { '12A': [], '12B': [] }
         };
 
-        // --- RANDOM DATA GENERATION ---
+        // --- PERSISTENCE HELPERS ---
+        const DB_KEY = 'coaching_portal_db_v2';
+        const saveDB = () => { try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch(e){ console.warn('saveDB failed', e);} };
+        const loadDB = () => { try { const raw = localStorage.getItem(DB_KEY); return raw ? JSON.parse(raw) : null; } catch(e){ console.warn('loadDB failed', e); return null; } };
+
+        // --- DATE HELPERS & UI STATE ---
+        const todayISO = () => new Date().toISOString().slice(0,10); // YYYY-MM-DD
+        const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x.toISOString().slice(0,10); };
+        let selectedAttendanceDate = todayISO();
+        let teacherSearchQuery = '';
+
+        // --- RANDOM DATA GENERATION (date-based attendance) ---
         const generateRandomData = () => {
-            const firstNames = ["Aarav", "Vivaan", "Aditya", "Vihaan", "Arjun", "Sai", "Reyansh", "Ayaan", "Krishna", "Ishaan", "Saanvi", "Aadya", "Kiara", "Diya", "Pihu", "Ananya", "Fatima", "Myra", "Anika", "Aarohi"];
-            const lastNames = ["Sharma", "Verma", "Gupta", "Singh", "Kumar", "Patel", "Shah", "Khan", "Das", "Jain"];
-            const sections = ['12A', '12B'];
-            let rollCounters = {'12A': 0, '12B': 0};
+            const firstNames = ["Aarav","Vivaan","Aditya","Vihaan","Arjun","Sai","Reyansh","Ayaan","Krishna","Ishaan","Saanvi","Aadya","Kiara","Diya","Pihu","Ananya","Fatima","Myra","Anika","Aarohi"];
+            const lastNames  = ["Sharma","Verma","Gupta","Singh","Kumar","Patel","Shah","Khan","Das","Jain"];
+            const sections = ['12A','12B'];
+            let rollCounters = {'12A':0,'12B':0};
+
+            // last 10 days
+            const days = Array.from({length:10}, (_,i)=> addDays(todayISO(), -i));
 
             for (let i = 0; i < 50; i++) {
                 const section = sections[i % 2];
                 rollCounters[section]++;
-                const roll = `${section}-${String(rollCounters[section]).padStart(2, '0')}`;
-                
-                const firstName = firstNames[Math.floor(Math.random() * firstNames.length)];
-                const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
+                const roll = `${section}-${String(rollCounters[section]).padStart(2,'0')}`;
+
+                const firstName = firstNames[Math.floor(Math.random()*firstNames.length)];
+                const lastName  = lastNames[Math.floor(Math.random()*lastNames.length)];
                 const name = `${firstName} ${lastName}`;
-                
-                const parentPhone = `919${String(Math.floor(Math.random() * 1000000000)).padStart(9, '0')}`;
-                const key = `${firstName.charAt(0)}${lastName.charAt(0)}${section}${rollCounters[section]}${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-                
+                const parentPhone = `919${String(Math.floor(Math.random()*1000000000)).padStart(9,'0')}`;
+                const key = `${firstName.charAt(0)}${lastName.charAt(0)}${section}${rollCounters[section]}${Math.random().toString(36).substring(2,6).toUpperCase()}`;
                 const fees = Math.random() > 0.3 ? 'paid' : 'due';
 
                 let attendance = {};
@@ -367,58 +375,50 @@
                 const sectionTeachers = db.teachers[section];
 
                 sectionTeachers.forEach(teacher => {
-                    // Generate attendance
-                    attendance[teacher.id] = Array.from({length: 10}, () => Math.random() > 0.15 ? 'P' : 'A');
-                    
-                    // Generate performance
+                    // date-based attendance: newest first
+                    attendance[teacher.id] = days.map(d => ({
+                        date: d,
+                        status: Math.random() > 0.15 ? 'P' : 'A'
+                    }));
+
                     const subject = teacher.subject.toLowerCase();
-                    performance[teacher.id] = { [subject]: Math.floor(Math.random() * 50) + 51 }; // Score between 51 and 100
+                    performance[teacher.id] = { [subject]: Math.floor(Math.random()*50)+51 };
                 });
 
-                db.students[section].push({
-                    roll,
-                    name,
-                    parentPhone,
-                    key,
-                    attendance,
-                    fees,
-                    performance
-                });
+                db.students[section].push({ roll, name, parentPhone, key, attendance, fees, performance });
             }
-            
-            // Generate sample materials, timetables, and announcements
-            db.materials['12A'].push({ title: "Ch. 1 - Advanced Functions Notes", link: "#" });
-            db.materials['12A'].push({ title: "Worksheet - The Laws of Thermodynamics", link: "#" });
-            db.materials['12B'].push({ title: "Reading - The Mughal Empire", link: "#" });
-            db.materials['12B'].push({ title: "Guide - Writing a Persuasive Essay", link: "#" });
 
+            // sample materials/timetables/announcements
+            db.materials['12A'].push({ title:"Ch. 1 - Advanced Functions Notes", link:"#"});
+            db.materials['12A'].push({ title:"Worksheet - The Laws of Thermodynamics", link:"#"});
+            db.materials['12B'].push({ title:"Reading - The Mughal Empire", link:"#"});
+            db.materials['12B'].push({ title:"Guide - Writing a Persuasive Essay", link:"#"});
             db.timetables['12A'] = [
-                { day: "Monday", time: "9:00 AM", subject: "Mathematics" },
-                { day: "Monday", time: "10:00 AM", subject: "Physics" },
-                { day: "Tuesday", time: "9:00 AM", subject: "Physics" },
-                { day: "Wednesday", time: "11:00 AM", subject: "Mathematics" },
+                { day:"Monday", time:"9:00 AM", subject:"Mathematics" },
+                { day:"Monday", time:"10:00 AM", subject:"Physics" },
+                { day:"Tuesday", time:"9:00 AM", subject:"Physics" },
+                { day:"Wednesday", time:"11:00 AM", subject:"Mathematics" },
             ];
             db.timetables['12B'] = [
-                { day: "Monday", time: "9:00 AM", subject: "History" },
-                { day: "Monday", time: "10:00 AM", subject: "English" },
-                { day: "Tuesday", time: "9:00 AM", subject: "English" },
-                { day: "Wednesday", time: "11:00 AM", subject: "History" },
+                { day:"Monday", time:"9:00 AM", subject:"History" },
+                { day:"Monday", time:"10:00 AM", subject:"English" },
+                { day:"Tuesday", time:"9:00 AM", subject:"English" },
+                { day:"Wednesday", time:"11:00 AM", subject:"History" },
             ];
-            
-            db.announcements.push({ text: "The annual mock test series will begin next Friday. All students are requested to prepare accordingly.", section: "all", date: new Date().toLocaleDateString() });
-            db.announcements.push({ text: "Parent-teacher meeting for batch 12A is scheduled for this Saturday at 10 AM.", section: "12A", date: new Date().toLocaleDateString() });
-
+            db.announcements.push({ text:"The annual mock test series will begin next Friday. All students are requested to prepare accordingly.", section:"all", date:new Date().toLocaleDateString() });
+            db.announcements.push({ text:"Parent-teacher meeting for batch 12A is scheduled for this Saturday at 10 AM.", section:"12A", date:new Date().toLocaleDateString() });
         };
 
-        generateRandomData(); // Populate the database on script load
-
+        // BOOT: load or seed
+        const existing = loadDB();
+        if (existing) { db = existing; } else { generateRandomData(); saveDB(); }
 
         // --- GLOBAL STATE ---
         let loggedInUserType = null;
-        let loggedInEntity = null; // Can be a teacher, student, or parent's child
+        let loggedInEntity = null; // teacher, student, or parent's child
         let activeSection = '12A';
         let studentToEdit = null;
-        let generatedReportText = ''; // To store the AI-generated report text
+        let generatedReportText = '';
 
         // --- DOM ELEMENTS ---
         const loginPage = document.getElementById('loginPage');
@@ -447,26 +447,19 @@
             const confirmBtn = document.getElementById('confirmActionBtn');
             const cancelBtn = document.getElementById('confirmCancelBtn');
             
-            // Clone and replace the button to remove old event listeners
+            // Clone and replace to drop old listeners
             const newConfirmBtn = confirmBtn.cloneNode(true);
             confirmBtn.parentNode.replaceChild(newConfirmBtn, confirmBtn);
 
-            newConfirmBtn.onclick = () => {
-                onConfirm();
-                hideModal(confirmationModal);
-            };
+            newConfirmBtn.onclick = () => { onConfirm(); hideModal(confirmationModal); };
             cancelBtn.onclick = () => hideModal(confirmationModal);
-            
             showModal(confirmationModal);
         };
         
         // --- PDF & WHATSAPP ---
         const downloadPdf = (elementId, fileName) => {
             const sourceElement = document.getElementById(elementId);
-            if (!sourceElement) {
-                showNotification("Error: Could not find content to generate PDF.");
-                return;
-            }
+            if (!sourceElement) { showNotification("Error: Could not find content to generate PDF."); return; }
 
             const btn = document.getElementById('downloadPdfBtn');
             btn.disabled = true;
@@ -518,10 +511,7 @@
         };
 
         const sendWhatsAppDeepLink = (phone, message) => {
-            if (!phone) {
-                showNotification("Phone number is not available.");
-                return;
-            }
+            if (!phone) { showNotification("Phone number is not available."); return; }
             const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
             window.open(url, '_blank');
         };
@@ -823,7 +813,7 @@
                                         <ul class="list-disc list-inside">
                                         ${Object.entries(s.performance).map(([teacherId, scores]) => {
                                             const teacher = db.teachers[activeSection].find(t => t.id === teacherId);
-                                            return Object.entries(scores).map(([subject, score]) => `<li>${subject} (${teacher.name.split(' ')[0]}): ${score}</li>`).join('');
+                                            return Object.entries(scores).map(([subject, score]) => `<li>${subject} (${teacher ? teacher.name.split(' ')[0] : '—'}): ${score}</li>`).join('');
                                         }).join('')}
                                         </ul>
                                     </td>
@@ -839,60 +829,87 @@
             `;
         };
 
+        // --- Attendance with date selector ---
         const renderAttendanceTable = () => {
-            const students = db.students[activeSection] || [];
-            const teacherId = loggedInEntity.id;
-            if (students.length === 0) return '<p>No students in this batch.</p>';
+          const students = db.students[activeSection] || [];
+          const teacherId = loggedInEntity.id;
+          if (students.length === 0) return '<p>No students in this batch.</p>';
+
+          const dateControl = `
+            <div class="flex flex-wrap items-center gap-3 mb-4">
+              <label class="text-slate-400">Date:</label>
+              <input type="date" id="attendanceDatePicker" class="bg-slate-700 p-2 rounded-lg text-white" value="${selectedAttendanceDate}">
+              <button onclick="sendBulkAbsentReminders()" class="btn btn-whatsapp">
+                <i class="fab fa-whatsapp"></i> Notify All Absent (Selected Date)
+              </button>
+            </div>
+          `;
+
+          const rows = students.map(s => {
+            const recs = s.attendance[teacherId] || [];
+            const rec = recs.find(r => r.date === selectedAttendanceDate);
+            const st = rec ? rec.status : 'N/A';
+            const statusClass = st === 'P' ? 'bg-green-500/20 text-green-400'
+                              : st === 'A' ? 'bg-red-500/20 text-red-400'
+                              : 'bg-slate-600 text-slate-300';
+            const waBtn = (st === 'A')
+              ? `<button onclick="sendWhatsAppOfficial('${s.parentPhone}', 'Dear Parent, your child ${s.name} was absent on ${selectedAttendanceDate} for ${loggedInEntity.subject} class.')" class="btn btn-whatsapp text-sm"><i class="fab fa-whatsapp"></i></button>`
+              : '';
 
             return `
-                 <div class="overflow-x-auto bg-slate-800 p-4 rounded-lg">
-                    <p class="text-slate-400 mb-4">You are marking attendance for your subject: ${loggedInEntity.subject}</p>
-                    <div class="mb-4">
-                        <button onclick="sendBulkAbsentReminders()" class="btn btn-whatsapp">
-                            <i class="fab fa-whatsapp"></i> Send Reminders to All Absent
-                        </button>
-                    </div>
-                    <table class="responsive-table">
-                        <thead>
-                            <tr>
-                                <th class="p-4 text-left">Name</th>
-                                <th class="p-4 text-left">Roll No</th>
-                                <th class="p-4 text-left">Status Today</th>
-                                <th class="p-4 text-left">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${students.map(s => {
-                                const attendanceHistory = s.attendance[teacherId] || [];
-                                const todayStatus = attendanceHistory[0] || 'N/A';
-                                const statusClass = todayStatus === 'P' ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400';
-                                return `
-                                    <tr>
-                                        <td data-label="Name">${s.name}</td>
-                                        <td data-label="Roll No">${s.roll}</td>
-                                        <td data-label="Status"><span class="px-2 py-1 rounded-full text-xs font-semibold ${statusClass}">${todayStatus}</span></td>
-                                        <td data-label="Actions" class="space-x-2">
-                                            <button onclick="markAttendance('${s.roll}', 'P')" class="btn btn-secondary text-sm ${todayStatus === 'P' ? 'bg-green-500' : ''}">P</button>
-                                            <button onclick="markAttendance('${s.roll}', 'A')" class="btn btn-secondary text-sm ${todayStatus === 'A' ? 'bg-red-500' : ''}">A</button>
-                                            ${todayStatus === 'A' ? `<button onclick="sendWhatsAppOfficial('${s.parentPhone}', 'Dear Parent, your child ${s.name} was absent today for ${loggedInEntity.subject} class.')" class="btn btn-whatsapp text-sm"><i class="fab fa-whatsapp"></i></button>` : ''}
-                                        </td>
-                                    </tr>
-                                `
-                            }).join('')}
-                        </tbody>
-                    </table>
-                </div>
+              <tr>
+                <td data-label="Name">${s.name}</td>
+                <td data-label="Roll No">${s.roll}</td>
+                <td data-label="Status">
+                  <span class="px-2 py-1 rounded-full text-xs font-semibold ${statusClass}">${st}</span>
+                </td>
+                <td data-label="Actions" class="space-x-2">
+                  <button onclick="markAttendance('${s.roll}', 'P')" class="btn btn-secondary text-sm ${st === 'P' ? 'bg-green-500' : ''}">P</button>
+                  <button onclick="markAttendance('${s.roll}', 'A')" class="btn btn-secondary text-sm ${st === 'A' ? 'bg-red-500' : ''}">A</button>
+                  ${waBtn}
+                </td>
+              </tr>
             `;
+          }).join('');
+
+          setTimeout(() => {
+            const dp = document.getElementById('attendanceDatePicker');
+            if (dp) dp.addEventListener('change', (e) => {
+              selectedAttendanceDate = e.target.value || todayISO();
+              showTeacherSection('attendance');
+            });
+          }, 0);
+
+          return `
+            <div class="overflow-x-auto bg-slate-800 p-4 rounded-lg">
+              <p class="text-slate-400 mb-2">You are marking attendance for your subject: ${loggedInEntity.subject}</p>
+              ${dateControl}
+              <table class="responsive-table">
+                <thead>
+                  <tr>
+                    <th class="p-4 text-left">Name</th>
+                    <th class="p-4 text-left">Roll No</th>
+                    <th class="p-4 text-left">Status (${selectedAttendanceDate})</th>
+                    <th class="p-4 text-left">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>
+          `;
         };
-        
+
         const markAttendance = (roll, status) => {
-            const student = db.students[activeSection].find(s => s.roll === roll);
-            const teacherId = loggedInEntity.id;
-            if (student) {
-                if (!student.attendance[teacherId]) student.attendance[teacherId] = [];
-                student.attendance[teacherId].unshift(status);
-                showTeacherSection('attendance');
-            }
+          const student = db.students[activeSection].find(s => s.roll === roll);
+          const teacherId = loggedInEntity.id;
+          if (!student) return;
+          if (!student.attendance[teacherId]) student.attendance[teacherId] = [];
+          const recs = student.attendance[teacherId];
+          const i = recs.findIndex(r => r.date === selectedAttendanceDate);
+          if (i >= 0) recs[i].status = status;
+          else recs.unshift({ date: selectedAttendanceDate, status });
+          saveDB();
+          showTeacherSection('attendance');
         };
         
         const openPerformanceEdit = (roll) => {
@@ -904,7 +921,7 @@
                 const teacher = db.teachers[activeSection].find(t => t.id === teacherId);
                 return Object.entries(scores).map(([subject, score]) => `
                     <div>
-                        <label class="block text-slate-400">${subject} (${teacher.name})</label>
+                        <label class="block text-slate-400">${subject} (${teacher ? teacher.name : '—'})</label>
                         <input type="number" class="w-full bg-slate-700 p-2 rounded-lg" value="${score}" data-teacher="${teacherId}" data-subject="${subject}">
                     </div>
                 `).join('');
@@ -920,6 +937,7 @@
                 const subject = input.dataset.subject;
                 studentToEdit.performance[teacherId][subject] = parseInt(input.value);
             });
+            saveDB();
             hideModal(editPerformanceModal);
             showTeacherSection('performance');
             showNotification("Performance updated!");
@@ -981,7 +999,7 @@
                     break;
                 case 'teachers':
                     titleEl.innerText = 'My Teachers';
-                    contentEl.innerHTML = renderStudentTeachers();
+                    contentEl.innerHTML = renderStudentTeachers()
                     break;
                 case 'ai_tutor':
                     titleEl.innerText = 'AI Tutor';
@@ -1037,8 +1055,8 @@
 
             const attendanceByTeacher = teachers.map(teacher => {
                 const history = student.attendance[teacher.id] || [];
-                const present = history.filter(s => s === 'P').length;
-                const absent = history.filter(s => s === 'A').length;
+                const present = history.filter(r => r.status === 'P').length;
+                const absent = history.filter(r => r.status === 'A').length;
                 const total = history.length;
                 const percentage = total > 0 ? ((present / total) * 100).toFixed(0) : 'N/A';
 
@@ -1051,11 +1069,7 @@
                 `;
             }).join('');
             
-            return `
-                <div class="grid md:grid-cols-2 gap-4">
-                    ${attendanceByTeacher}
-                </div>
-            `;
+            return `<div class="grid md:grid-cols-2 gap-4">${attendanceByTeacher}</div>`;
         };
 
         const renderStudentTeachers = () => {
@@ -1123,17 +1137,32 @@
         };
 
         // --- NEW FEATURE RENDER FUNCTIONS (TEACHER) ---
-        
         const renderStudentDetailsTable = () => {
-            const students = db.students[activeSection] || [];
-            if (students.length === 0) return '<p>No students in this batch.</p>';
+            const all = db.students[activeSection] || [];
+            const q = teacherSearchQuery.trim().toLowerCase();
+            const students = q ? all.filter(s => s.name.toLowerCase().includes(q) || s.roll.toLowerCase().includes(q)) : all;
+            if (all.length === 0) return '<p>No students in this batch.</p>';
             
-            return `
-                <div class="mb-4">
-                    <button onclick="showModal(addStudentModal)" class="btn btn-primary">
-                        <i class="fas fa-user-plus"></i> Add New Student
-                    </button>
+            const searchBar = `
+              <div class="flex flex-wrap items-center gap-3 mb-3">
+                <button onclick="showModal(addStudentModal)" class="btn btn-primary">
+                  <i class="fas fa-user-plus"></i> Add New Student
+                </button>
+                <div class="flex items-center gap-2">
+                  <i class="fas fa-search text-slate-400"></i>
+                  <input id="teacherSearchInput" class="bg-slate-700 p-2 rounded-lg text-white" placeholder="Search by name or roll..." value="${teacherSearchQuery}">
                 </div>
+                ${q ? `<span class="text-slate-400 text-sm">Showing ${students.length} of ${all.length}</span>` : ''}
+              </div>
+            `;
+
+            setTimeout(() => {
+              const inp = document.getElementById('teacherSearchInput');
+              if (inp) inp.addEventListener('input', (e) => { teacherSearchQuery = e.target.value; showTeacherSection('details'); });
+            }, 0);
+
+            return `
+                ${searchBar}
                 <div class="overflow-x-auto bg-slate-800 p-4 rounded-lg">
                     <table class="responsive-table">
                         <thead>
@@ -1268,18 +1297,15 @@
             `;
         };
 
-        // --- NEW FEATURE LOGIC (TEACHER) ---
+        // --- TEACHER ACTIONS (persisting) ---
         const addStudent = () => {
             const name = document.getElementById('addStudentName').value.trim();
             const section = document.getElementById('addStudentSection').value;
             const parentPhone = document.getElementById('addStudentParentPhone').value.trim();
 
-            if (!name || !section || !parentPhone) {
-                showNotification("Please fill out all fields.");
-                return;
-            }
+            if (!name || !section || !parentPhone) { showNotification("Please fill out all fields."); return; }
 
-            // Generate a new roll number
+            // Generate new roll
             const lastStudent = db.students[section].slice(-1)[0];
             const lastRollNum = lastStudent ? parseInt(lastStudent.roll.split('-')[1]) : 0;
             const newRoll = `${section}-${String(lastRollNum + 1).padStart(2, '0')}`;
@@ -1288,26 +1314,29 @@
                 roll: newRoll,
                 name,
                 parentPhone,
-                key: `${name.replace(/\s/g, '').slice(0, 4)}${section}${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+                key: `${name.replace(/\\s/g, '').slice(0, 4)}${section}${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
                 attendance: {},
                 fees: 'due',
                 performance: {}
             };
 
             db.students[section].push(newStudent);
+            saveDB();
             hideModal(addStudentModal);
             showTeacherSection('details');
             showNotification(`Student ${name} added successfully with Roll No: ${newRoll}`);
         };
 
         const deleteStudent = (roll) => {
-            const { student, section } = findStudentByRoll(roll);
-            if (!student) return;
+            const found = findStudentByRoll(roll);
+            if (!found) return;
+            const { student, section } = found;
 
-            showConfirmation(`Are you sure you want to remove ${student.name} (${student.roll}) from the system? This action cannot be undone.`, () => {
-                const studentIndex = db.students[section].findIndex(s => s.roll === roll);
-                if (studentIndex > -1) {
-                    db.students[section].splice(studentIndex, 1);
+            showConfirmation(`Remove ${student.name} (${student.roll}) permanently?`, () => {
+                const idx = db.students[section].findIndex(s => s.roll === roll);
+                if (idx > -1) {
+                    db.students[section].splice(idx, 1);
+                    saveDB();
                     showTeacherSection('details');
                     showNotification(`${student.name} has been removed.`);
                 }
@@ -1318,6 +1347,7 @@
             const student = db.students[activeSection].find(s => s.roll === roll);
             if (student) {
                 student.fees = status;
+                saveDB();
                 showTeacherSection('fees');
                 showNotification(`Fee status for ${student.name} updated to ${status}.`);
             }
@@ -1330,32 +1360,25 @@
             const linkEl = document.getElementById('materialLink');
             const link = linkEl ? linkEl.value.trim() : "";
 
-            if (!title || (!file && !link)) {
-                showNotification("Please provide a title and either a file or a link.");
-                return;
-            }
+            if (!title || (!file && !link)) { showNotification("Please provide a title and either a file or a link."); return; }
 
             let finalUrl = link;
             try {
                 if (file) {
                     const signResponse = await fetch(`/api/materials/sign-url`, {
-                        method: "POST",
-                        headers: { "Content-Type":"application/json" },
+                        method: "POST", headers: { "Content-Type":"application/json" },
                         body: JSON.stringify({ fileName: file.name })
                     });
                     const signData = await signResponse.json();
                     if (!signData.ok) throw new Error(signData.error || "Signing failed");
                     
                     const uploadResponse = await fetch(signData.signedUrl, {
-                        method: "PUT",
-                        headers: { "Content-Type": file.type || "application/octet-stream" },
-                        body: file
+                        method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file
                     });
-                     if (!uploadResponse.ok) throw new Error("Upload to storage failed");
+                    if (!uploadResponse.ok) throw new Error("Upload to storage failed");
 
                     const publicUrlResponse = await fetch(`/api/materials/public-url`, {
-                        method:"POST",
-                        headers:{ "Content-Type":"application/json" },
+                        method:"POST", headers:{ "Content-Type":"application/json" },
                         body: JSON.stringify({ path: signData.path })
                     });
                     const publicUrlData = await publicUrlResponse.json();
@@ -1365,6 +1388,7 @@
 
                 if (!db.materials[activeSection]) db.materials[activeSection] = [];
                 db.materials[activeSection].push({ title, link: finalUrl });
+                saveDB();
                 showTeacherSection('materials');
                 showNotification("Material added successfully.");
 
@@ -1376,6 +1400,7 @@
 
         const deleteMaterial = (index) => {
             db.materials[activeSection].splice(index, 1);
+            saveDB();
             showTeacherSection('materials');
         };
         
@@ -1386,6 +1411,7 @@
             if (day && time && subject) {
                 if (!db.timetables[activeSection]) db.timetables[activeSection] = [];
                 db.timetables[activeSection].push({ day, time, subject });
+                saveDB();
                 showTeacherSection('timetable');
             } else {
                 showNotification("Please fill all timetable fields.");
@@ -1393,6 +1419,7 @@
         };
         const deleteTimetableEntry = (index) => {
             db.timetables[activeSection].splice(index, 1);
+            saveDB();
             showTeacherSection('timetable');
         };
 
@@ -1400,6 +1427,7 @@
             const text = document.getElementById('announcementText').value.trim();
             if (text) {
                 db.announcements.unshift({ text, section: targetSection, date: new Date().toLocaleDateString() });
+                saveDB();
                 showTeacherSection('announcements');
                 document.getElementById('announcementText').value = '';
             } else {
@@ -1409,17 +1437,18 @@
 
         const sendBulkAbsentReminders = () => {
             const teacherId = loggedInEntity.id;
-            const absentStudents = db.students[activeSection].filter(student => {
-                const attendanceHistory = student.attendance[teacherId] || [];
-                return attendanceHistory[0] === 'A';
+            const absentStudents = (db.students[activeSection] || []).filter(student => {
+                const recs = student.attendance[teacherId] || [];
+                const rec = recs.find(r => r.date === selectedAttendanceDate);
+                return rec && rec.status === 'A';
             });
 
             if (absentStudents.length === 0) {
-                showNotification("No students are marked as absent today for your class.");
+                showNotification(`No students are marked as absent on ${selectedAttendanceDate} for your class.`);
                 return;
             }
             absentStudents.forEach(student => {
-                const message = `Dear Parent, this is a reminder that your child ${student.name} was absent today for ${loggedInEntity.subject} class.`;
+                const message = `Dear Parent, this is a reminder that your child ${student.name} was absent on ${selectedAttendanceDate} for ${loggedInEntity.subject} class.`;
                 sendWhatsAppOfficial(student.parentPhone, message);
             });
             showNotification(`Bulk reminders initiated for ${absentStudents.length} absent student(s).`);
@@ -1427,10 +1456,7 @@
 
         const sendBulkDueFeeReminders = () => {
             const dueStudents = db.students[activeSection].filter(student => student.fees === 'due');
-            if (dueStudents.length === 0) {
-                showNotification("No students have due fees in this batch.");
-                return;
-            }
+            if (dueStudents.length === 0) { showNotification("No students have due fees in this batch."); return; }
             dueStudents.forEach(student => {
                 const message = `Reminder: Coaching Centre fees for ${student.name} are due.`;
                 sendWhatsAppOfficial(student.parentPhone, message);
@@ -1450,17 +1476,18 @@
             if (!studentToEdit) return;
             studentToEdit.name = document.getElementById('editDetailName').value.trim();
             studentToEdit.parentPhone = document.getElementById('editDetailParentPhone').value.trim();
+            saveDB();
             hideModal(editStudentDetailsModal);
             showTeacherSection('details');
             showNotification("Student details updated successfully!");
         };
 
 
-        // --- NEW FEATURE RENDER FUNCTIONS (STUDENT/PARENT) ---
+        // --- STUDENT/PARENT SHARED RENDERS ---
         const renderFeePayment = () => {
             const upiId = "8302153208@yapl";
             const upiLink = `upi://pay?pa=${upiId}&pn=Hardik%20Bhandari&cu=INR`;
-            // This now points to a local image file in your project
+            // In production, replace with your public QR URL
             const qrCodeUrl = "/images/1000021112.jpg";
 
             return `
@@ -1586,7 +1613,6 @@
         document.getElementById('reportCloseBtn').addEventListener('click', () => hideModal(reportModal));
         document.getElementById('editDetailSaveBtn').addEventListener('click', saveStudentDetails);
         document.getElementById('editDetailCancelBtn').addEventListener('click', () => hideModal(editStudentDetailsModal));
-
     </script>
 </body>
 </html>
